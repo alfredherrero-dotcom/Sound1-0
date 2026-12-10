@@ -30,6 +30,13 @@ Una app web para el móvil que guarda los tickets de gastos en tu Google Drive:
 - **Histórico**: lista los proyectos cerrados con su total, el informe y la hoja. Con **Reabrir** vuelve al desplegable; si lo cierras otra vez, el informe se rehace.
 - Además, todos los tickets se apuntan solos en el **Registro general (no tocar)**, en la carpeta principal. No aparece en la app: lo usan los Totales y sirve de copia de seguridad.
 
+### 🕘 Jornadas: horario y kilometraje
+- En la pantalla principal, **Jornada de hoy**: eliges el proyecto y vas fichando con un botón (**Inicio → Pausa → Continúa → Fin**). Si no haces pausa, puedes fichar el fin directamente. Cada fichaje se guarda al momento.
+- **Editar horas y añadir km**: corriges las horas (cada una con su botón «Ahora») y apuntas el desplazamiento con tu coche: origen, destino, km (con casilla *Ida y vuelta*) y precio por km. Calcula las horas trabajadas y el importe.
+- El precio por km por defecto (0,26 €) se cambia en ⚙️ Ajustes → Kilometraje.
+- En la ficha del proyecto hay una lista de jornadas para editarlas, borrarlas o añadir otras de días anteriores.
+- Al **cerrar el proyecto**, el informe incluye la tabla **Jornadas y kilometraje** (fecha, horario, horas, trayecto, km e importe) y el **Total a cobrar = tickets + kilometraje**. Las jornadas se guardan en la pestaña *Jornadas* de la hoja del proyecto.
+
 ### 🗑️ Borrar y recuperar
 - **Borrar un ticket**: toca el nombre de un proyecto activo para ver sus tickets y pulsa la papelera del ticket. Tras confirmar:
   - el ticket sale de la hoja del proyecto (pasa a la pestaña *Tickets borrados*), del total del proyecto y de los Totales,

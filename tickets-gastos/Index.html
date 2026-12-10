@@ -269,6 +269,29 @@
     .firmante-dlg .aviso-revisar { margin: 0; flex-wrap: wrap; }
     .firmante-dlg .aviso-revisar span { flex: 1 1 180px; }
 
+    /* ============ Jornada: fichar, horario y km ============ */
+    .fichajes { list-style: none; margin: 12px 0 0; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+    .fichajes li { background: var(--sup2); border-radius: 12px; padding: 8px 6px; text-align: center; border: 1.5px solid transparent; }
+    .fichajes li span { display: block; font-size: .75rem; color: var(--suave); font-weight: 600; }
+    .fichajes li b { display: block; font-size: 1.05rem; font-variant-numeric: tabular-nums; }
+    .fichajes li.hecho b { color: var(--texto); }
+    .fichajes li:not(.hecho) b { color: var(--suave); font-weight: 500; }
+    .fichajes li.siguiente { border-color: var(--marca); background: var(--tinte); }
+    .fichar-acciones { display: flex; gap: 10px; margin-top: 12px; }
+    .fichar-acciones .boton { margin: 0; }
+    .fichar-acciones .boton.primario { flex: 2; }
+    .fichar-acciones .boton:not(.primario) { flex: 1; }
+    .horas-lista { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); column-gap: 12px; }
+    .hora-ahora { display: flex; gap: 6px; }
+    .hora-ahora .control { flex: 1; min-width: 0; }
+    .hora-ahora .boton { width: auto; margin: 0; padding: 8px 10px; min-height: 50px; font-size: .85rem; }
+    .calculo { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-top: 10px;
+      padding: 10px 12px; border-radius: 12px; background: var(--tinte); }
+    .calculo output { font-weight: 700; font-variant-numeric: tabular-nums; }
+    fieldset.grupo { border: 0; padding: 0; margin: 18px 0 0; min-width: 0; }
+    fieldset.grupo legend { font-weight: 700; padding: 0; margin-bottom: 2px; }
+    .subtitulo { font-size: .95rem; margin: 18px 0 6px; }
+
     /* ============ Borrar / recuperar ============ */
     .boton.peligro { background: var(--error); border-color: var(--error); color: var(--sobre-marca); }
     .boton.peligro-suave { color: var(--error); border-color: color-mix(in oklab, var(--error) 45%, var(--borde)); }
@@ -355,6 +378,9 @@
   <symbol id="i-cerrado" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2.5"/><path d="M8 11V7.5a4 4 0 0 1 8 0V11"/><path d="M12 15v2"/></symbol>
   <symbol id="i-mas" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
   <symbol id="i-archivo" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="5" rx="1.5"/><path d="M5 9v9.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V9M10 13h4"/></symbol>
+  <symbol id="i-reloj" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="i-coche" viewBox="0 0 24 24"><path d="M5 16V11.5L6.8 7A2 2 0 0 1 8.7 5.7h6.6A2 2 0 0 1 17.2 7L19 11.5V16"/><path d="M3.5 16h17v2a1 1 0 0 1-1 1H18a1 1 0 0 1-1-1v-1H7v1a1 1 0 0 1-1 1H4.5a1 1 0 0 1-1-1z"/><path d="M5 11.5h14"/><circle cx="8" cy="14" r=".6"/><circle cx="16" cy="14" r=".6"/></symbol>
+  <symbol id="i-lapiz" viewBox="0 0 24 24"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></symbol>
   <symbol id="i-papelera" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12.5A1.5 1.5 0 0 0 8.5 21h7a1.5 1.5 0 0 0 1.5-1.5L18 7M9 7V4.5A1.5 1.5 0 0 1 10.5 3h3A1.5 1.5 0 0 1 15 4.5V7"/></symbol>
   <symbol id="i-recuperar" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7L4 8.6"/><path d="M4 4v4.6h4.6"/></symbol>
   <symbol id="i-correo" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m4 7 8 6 8-6"/></symbol>
@@ -394,6 +420,32 @@
       </div>
       <ul id="lista-activos" class="lista"></ul>
       <p id="sin-activos" class="vacio oculto">No hay proyectos activos. Crea uno para empezar a guardar tickets.</p>
+    </section>
+
+    <section id="tarjeta-jornada" class="tarjeta oculto" aria-labelledby="t-jornada">
+      <div class="tarjeta-cabecera">
+        <h2 id="t-jornada">Jornada de hoy</h2>
+        <span id="jh-fecha" class="etiqueta"></span>
+      </div>
+      <label for="jh-proyecto" class="visualmente-oculto">Proyecto de la jornada</label>
+      <select id="jh-proyecto" class="control"></select>
+      <ol id="jh-fichajes" class="fichajes" aria-label="Horario de hoy">
+        <li data-k="inicio"><span>Inicio</span><b>--:--</b></li>
+        <li data-k="pausa"><span>Pausa</span><b>--:--</b></li>
+        <li data-k="continua"><span>Continúa</span><b>--:--</b></li>
+        <li data-k="fin"><span>Fin</span><b>--:--</b></li>
+      </ol>
+      <p id="jh-resumen" class="nota"></p>
+      <div id="jh-error" class="error-general oculto" role="alert"></div>
+      <div class="fichar-acciones">
+        <button id="jh-fichar" class="boton primario" type="button">
+          <svg class="icono" aria-hidden="true"><use href="#i-reloj"/></svg><span>Fichar inicio</span>
+        </button>
+        <button id="jh-fin" class="boton oculto" type="button"><span>Fin</span></button>
+      </div>
+      <button id="jh-editar" class="boton texto" type="button" style="margin-top:6px">
+        <svg class="icono" aria-hidden="true"><use href="#i-coche"/></svg> Editar horas y añadir km
+      </button>
     </section>
 
     <section id="paso-captura" class="tarjeta" aria-labelledby="t-captura">
@@ -622,6 +674,17 @@
       </section>
 
 
+      <section class="tarjeta" aria-labelledby="t-km">
+        <h2 id="t-km">Kilometraje</h2>
+        <div class="campo" style="margin-top:0">
+          <label for="a-precio-km">Precio por km (€)</label>
+          <input id="a-precio-km" class="control" type="text" inputmode="decimal" maxlength="6" placeholder="0,26"
+                 pattern="\d{1,2}(?:[.,]\d{1,3})?" data-error="a-precio-km-error">
+          <p id="a-precio-km-error" class="error-msg"><svg class="icono" role="img" aria-label="Error"><use href="#i-error"/></svg>Escribe el precio así: 0,26</p>
+        </div>
+        <p class="nota">Se usa por defecto en cada jornada. Puedes cambiarlo en una jornada concreta.</p>
+      </section>
+
       <section class="tarjeta" aria-labelledby="t-categorias">
         <h2 id="t-categorias">Categorías</h2>
         <div class="campo" style="margin-top:0">
@@ -769,6 +832,12 @@
     <div class="ficha-lista">
       <ul id="ficha-tickets" class="lista"></ul>
       <p id="ficha-vacio" class="vacio oculto">Este proyecto todavía no tiene tickets.</p>
+      <h3 class="subtitulo">Jornadas (horario y km)</h3>
+      <ul id="ficha-jornadas" class="lista"></ul>
+      <p id="ficha-sin-jornadas" class="vacio oculto" style="padding-top:0">Todavía no hay jornadas.</p>
+      <button id="ficha-nueva-jornada" class="boton peque" type="button">
+        <svg class="icono" aria-hidden="true"><use href="#i-mas"/></svg> Añadir jornada
+      </button>
       <details id="ficha-borrados" class="borrados oculto">
         <summary id="ficha-borrados-t">Tickets borrados</summary>
         <ul id="ficha-lista-borrados" class="lista"></ul>
@@ -783,6 +852,71 @@
       </button>
       <button class="boton texto ancho" value="cerrar">Cerrar</button>
     </div>
+  </form>
+</dialog>
+
+<dialog id="dlg-jornada" aria-labelledby="dlg-jornada-t">
+  <form id="dlg-jornada-form" method="dialog" class="dlg-cuerpo" autocomplete="off">
+    <h2 id="dlg-jornada-t">Jornada</h2>
+    <div class="campo">
+      <label for="jd-proyecto">Proyecto</label>
+      <select id="jd-proyecto" class="control" required data-error="jd-proyecto-error"></select>
+      <p id="jd-proyecto-error" class="error-msg"><svg class="icono" role="img" aria-label="Error"><use href="#i-error"/></svg>Elige un proyecto.</p>
+    </div>
+    <div class="campo">
+      <label for="jd-fecha">Fecha</label>
+      <input id="jd-fecha" class="control" type="date" required data-error="jd-fecha-error">
+      <p id="jd-fecha-error" class="error-msg"><svg class="icono" role="img" aria-label="Error"><use href="#i-error"/></svg>Indica la fecha.</p>
+    </div>
+
+    <fieldset class="grupo">
+      <legend>Horario</legend>
+      <div class="horas-lista">
+        <div class="campo"><label for="jd-inicio">Inicio</label>
+          <div class="hora-ahora"><input id="jd-inicio" class="control" type="time"><button class="boton" type="button" data-ahora="jd-inicio" aria-label="Poner la hora actual en Inicio">Ahora</button></div></div>
+        <div class="campo"><label for="jd-pausa">Pausa</label>
+          <div class="hora-ahora"><input id="jd-pausa" class="control" type="time"><button class="boton" type="button" data-ahora="jd-pausa" aria-label="Poner la hora actual en Pausa">Ahora</button></div></div>
+        <div class="campo"><label for="jd-continua">Continúa</label>
+          <div class="hora-ahora"><input id="jd-continua" class="control" type="time"><button class="boton" type="button" data-ahora="jd-continua" aria-label="Poner la hora actual en Continúa">Ahora</button></div></div>
+        <div class="campo"><label for="jd-fin">Fin</label>
+          <div class="hora-ahora"><input id="jd-fin" class="control" type="time"><button class="boton" type="button" data-ahora="jd-fin" aria-label="Poner la hora actual en Fin">Ahora</button></div></div>
+      </div>
+      <div class="calculo"><span>Horas trabajadas</span><output id="jd-horas" for="jd-inicio jd-pausa jd-continua jd-fin">—</output></div>
+    </fieldset>
+
+    <fieldset class="grupo">
+      <legend>Desplazamiento con tu coche</legend>
+      <div class="campo"><label for="jd-origen">Origen</label>
+        <input id="jd-origen" class="control" type="text" maxlength="120" placeholder="Ej.: Terrassa" enterkeyhint="next"></div>
+      <div class="campo"><label for="jd-destino">Destino</label>
+        <input id="jd-destino" class="control" type="text" maxlength="120" placeholder="Ej.: Albacete" enterkeyhint="next"></div>
+      <div class="fila">
+        <div class="campo"><label for="jd-km">Km</label>
+          <input id="jd-km" class="control" type="text" inputmode="decimal" maxlength="7" placeholder="0"
+                 pattern="\d{1,4}(?:[.,]\d{1,2})?" data-error="jd-km-error">
+          <p id="jd-km-error" class="error-msg"><svg class="icono" role="img" aria-label="Error"><use href="#i-error"/></svg>Solo números, ej.: 125</p></div>
+        <div class="campo"><label for="jd-precio">€ por km</label>
+          <input id="jd-precio" class="control" type="text" inputmode="decimal" maxlength="6"
+                 pattern="\d{1,2}(?:[.,]\d{1,3})?" data-error="jd-precio-error">
+          <p id="jd-precio-error" class="error-msg"><svg class="icono" role="img" aria-label="Error"><use href="#i-error"/></svg>Ej.: 0,26</p></div>
+      </div>
+      <label class="check"><input id="jd-idavuelta" type="checkbox"><span>Ida y vuelta (multiplica los km por 2)</span></label>
+      <div class="calculo"><span>Importe kilometraje</span><output id="jd-importe" for="jd-km jd-precio jd-idavuelta">0,00 €</output></div>
+    </fieldset>
+
+    <div class="campo">
+      <label for="jd-notas">Notas <span class="opcional">(opcional)</span></label>
+      <input id="jd-notas" class="control" type="text" maxlength="300" placeholder="Ej.: Formación en la sede">
+    </div>
+
+    <div id="jd-error" class="error-general oculto" role="alert"></div>
+    <div class="dlg-acciones">
+      <button class="boton texto" value="cancelar" formnovalidate>Cancelar</button>
+      <button id="jd-guardar" class="boton primario" value="guardar"><span>Guardar</span></button>
+    </div>
+    <button id="jd-borrar" class="boton texto oculto" type="button" style="color:var(--error);margin-top:6px">
+      <svg class="icono" aria-hidden="true"><use href="#i-papelera"/></svg> Borrar esta jornada
+    </button>
   </form>
 </dialog>
 
@@ -886,6 +1020,7 @@
   prepararValidacion($('a-form'));
   prepararValidacion($('dlg-nuevo-form'));
   prepararValidacion($('dlg-enviar-form'));
+  prepararValidacion($('dlg-jornada-form'));
 
   /* ---------------- Navegación ---------------- */
   const TITULOS = { ticket: 'Nuevo ticket', totales: 'Totales', historico: 'Histórico', ajustes: 'Ajustes' };
@@ -910,6 +1045,7 @@
       ['paso-captura', 'paso-revision', 'paso-hecho'].forEach((id) => mostrar($(id), id === paso));
       mostrar($('tarjeta-mes'), paso === 'paso-captura' && !!datos.mes);
       mostrar($('tarjeta-proyectos'), paso === 'paso-captura' && !!datos.listaProyectos);
+      mostrar($('tarjeta-jornada'), paso === 'paso-captura' && proyectos.activos.length > 0);
       window.scrollTo(0, 0);
     }, $(TITULO_PASO[paso]));
   }
@@ -1061,6 +1197,8 @@
       rellenarListas();
       ponerProyectos(r.listaProyectos);
       mostrar($('tarjeta-proyectos'), !$('paso-captura').classList.contains('oculto'));
+      precioKmDefecto = r.precioKm || precioKmDefecto;
+      prepararJornadaHoy();
       ['enlace-carpeta', 'cab-carpeta'].forEach((id) => { $(id).href = r.carpetaUrl; });
 
       if (r.mes) {
@@ -1121,6 +1259,7 @@
     pintarActivos();
     rellenarSelectProyectos();
     pintarHistorico();
+    rellenarSelectsJornada();
   }
 
   function rellenarSelectProyectos(preferido) {
@@ -1167,13 +1306,14 @@
       enlace.addEventListener('click', () => abrirFicha(p.id));
       const meta = document.createElement('div');
       meta.className = 'meta';
-      meta.textContent = textoTickets(p.tickets) + ' · toca para ver los tickets';
+      meta.textContent = [textoTickets(p.tickets), p.km ? `${numero(p.km)} km` : '', p.horas ? horasTexto(p.horas) : '',
+        'toca para ver el detalle'].filter(Boolean).join(' · ');
       nombre.append(enlace, meta);
       const derecha = document.createElement('div');
       derecha.className = 'derecha';
       const imp = document.createElement('span');
       imp.className = 'importe';
-      imp.textContent = euros(p.total);
+      imp.textContent = euros(p.cobrar != null ? p.cobrar : p.total);
       derecha.append(imp, botonCandado(p));
       li.append(nombre, derecha);
       ul.appendChild(li);
@@ -1198,7 +1338,7 @@
       nombre.append(titulo, meta);
       const imp = document.createElement('span');
       imp.className = 'importe';
-      imp.textContent = euros(p.total);
+      imp.textContent = euros(p.cobrar != null ? p.cobrar : p.total);
 
       const acciones = document.createElement('div');
       acciones.className = 'enlaces';
@@ -1367,7 +1507,8 @@
     if (!p) return;
     idCerrar = id;
     $('dlg-cerrar-t').textContent = `¿Cerrar «${p.nombre}»?`;
-    $('dlg-cerrar-texto').textContent = `Se calculará el total (${textoTickets(p.tickets)}, ${euros(p.total)}), ` +
+    const extraKm = p.importeKm ? ` + ${numero(p.km)} km` : '';
+    $('dlg-cerrar-texto').textContent = `Se calculará el total (${textoTickets(p.tickets)}${extraKm}: ${euros(p.cobrar != null ? p.cobrar : p.total)}), ` +
       'se creará el informe en PDF para presentarlo y el proyecto desaparecerá del desplegable. ' +
       'Podrás recuperarlo desde Histórico.';
     $('dlg-cerrar-uso').setAttribute('href', '#i-abierto');
@@ -1478,14 +1619,18 @@
     fichaId = id;
     $('dlg-proyecto-t').textContent = p.nombre;
     $('ficha-num').textContent = textoTickets(p.tickets);
-    $('ficha-total').textContent = euros(p.total);
+    $('ficha-total').textContent = euros(p.cobrar != null ? p.cobrar : p.total);
     $('ficha-hoja').href = p.hojaUrl;
     ['ficha-estado', 'ficha-error', 'ficha-vacio', 'ficha-borrados'].forEach((x) => mostrar($(x), false));
     $('ficha-tickets').innerHTML = '';
     mostrar($('ficha-cargando'), true);
     dlgProyecto.showModal();
+    $('ficha-jornadas').innerHTML = '';
+    mostrar($('ficha-sin-jornadas'), false);
     try {
-      pintarFicha(await llamar('listarTicketsProyecto', id));
+      const [tickets, jornadas] = await Promise.all([llamar('listarTicketsProyecto', id), llamar('listarJornadas', id)]);
+      pintarFicha(tickets);
+      pintarJornadasFicha(jornadas);
     } catch (e) {
       mostrarError($('ficha-error'), e);
     } finally {
@@ -1523,8 +1668,10 @@
   }
 
   function pintarFicha(d) {
-    $('ficha-num').textContent = textoTickets(d.proyecto.tickets);
-    $('ficha-total').textContent = euros(d.proyecto.total);
+    const pa = proyectos.activos.find((x) => x.id === d.proyecto.id);
+    $('ficha-num').textContent = [textoTickets(d.proyecto.tickets), pa && pa.km ? `${numero(pa.km)} km` : '']
+      .filter(Boolean).join(' · ');
+    $('ficha-total').textContent = euros(pa && pa.cobrar != null ? pa.cobrar : d.proyecto.total);
     const ul = $('ficha-tickets');
     ul.innerHTML = '';
     d.tickets.forEach((t) => ul.appendChild(filaTicket(t, false)));
@@ -1648,6 +1795,260 @@
       ponerTextoBoton(boton, 'Enviar');
     }
   });
+
+  /* ---------------- Jornadas: fichar, horario y km ---------------- */
+  let precioKmDefecto = 0.26;
+  const numero = (n) => String(Math.round((Number(n) || 0) * 10) / 10).replace('.', ',');
+  const aNumero = (s) => { const t = String(s || '').trim().replace(/\s/g, ''); if (!t) return 0;
+    const n = Number(t.replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.')); return isNaN(n) ? null : n; };
+  const minutos = (hhmm) => { const m = String(hhmm || '').match(/^(\d{1,2}):(\d{2})/); return m ? +m[1] * 60 + +m[2] : null; };
+  function calcHoras(j) {
+    const ini = minutos(j.inicio), fin = minutos(j.fin);
+    if (ini == null || fin == null) return null;
+    let t = fin - ini; if (t < 0) t += 1440;
+    const pa = minutos(j.pausa), co = minutos(j.continua);
+    if (pa != null && co != null) { let x = co - pa; if (x < 0) x += 1440; t -= x; }
+    return Math.max(0, t / 60);
+  }
+  function horasTexto(h) {
+    if (!h) return '';
+    const m = Math.round(h * 60);
+    return `${Math.floor(m / 60)} h${m % 60 ? ` ${String(m % 60).padStart(2, '0')} min` : ''}`;
+  }
+  const ahoraHHMM = () => { const d = new Date(); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+
+  function rellenarSelectsJornada() {
+    ['jh-proyecto', 'jd-proyecto'].forEach((id) => {
+      const sel = $(id);
+      const actual = sel.value;
+      sel.innerHTML = id === 'jd-proyecto' ? '<option value="" disabled>Elige un proyecto</option>' : '';
+      proyectos.activos.forEach((p) => sel.add(new Option(p.nombre, p.id)));
+      if (proyectos.activos.some((p) => p.id === actual)) sel.value = actual;
+      else if (id === 'jh-proyecto') sel.value = proyectos.activos.some((p) => p.id === datos.ultimoProyecto)
+        ? datos.ultimoProyecto : (proyectos.activos[0] || {}).id || '';
+    });
+  }
+
+  /* Tarjeta "Jornada de hoy" */
+  let jornadaHoy = null;      // jornada de hoy del proyecto elegido (o null)
+  let cargaJornada = 0;
+  async function prepararJornadaHoy() {
+    const hay = proyectos.activos.length > 0;
+    mostrar($('tarjeta-jornada'), hay && !$('paso-captura').classList.contains('oculto'));
+    if (!hay) return;
+    $('jh-fecha').textContent = new Date().toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' });
+    const pid = $('jh-proyecto').value;
+    if (!pid) return;
+    const mio = ++cargaJornada;
+    try {
+      const r = await llamar('listarJornadas', pid);
+      if (mio !== cargaJornada) return;
+      precioKmDefecto = r.precioKm || precioKmDefecto;
+      jornadaHoy = r.jornadas.find((j) => j.fecha === iso(new Date())) || null;
+      pintarJornadaHoy();
+    } catch (e) {
+      mostrarError($('jh-error'), e);
+    }
+  }
+  $('jh-proyecto').addEventListener('change', () => { jornadaHoy = null; pintarJornadaHoy(); prepararJornadaHoy(); });
+
+  const PASOS = [['inicio', 'Fichar inicio'], ['pausa', 'Fichar pausa'], ['continua', 'Fichar vuelta'], ['fin', 'Fichar fin']];
+  function siguientePaso(j) {
+    if (!j || !j.inicio) return 'inicio';
+    if (j.fin) return null;
+    if (!j.pausa) return 'pausa';
+    if (!j.continua) return 'continua';
+    return 'fin';
+  }
+  function pintarJornadaHoy() {
+    const j = jornadaHoy || {};
+    const sig = siguientePaso(jornadaHoy);
+    document.querySelectorAll('#jh-fichajes li').forEach((li) => {
+      const v = j[li.dataset.k];
+      li.querySelector('b').textContent = v || '--:--';
+      li.classList.toggle('hecho', !!v);
+      li.classList.toggle('siguiente', li.dataset.k === sig);
+    });
+    const boton = $('jh-fichar');
+    mostrar(boton, !!sig);
+    if (sig) ponerTextoBoton(boton, PASOS.find((p) => p[0] === sig)[1]);
+    // Mientras trabajas sin pausa, se puede fichar el fin directamente
+    mostrar($('jh-fin'), sig === 'pausa');
+    const h = calcHoras(j);
+    const partes = [];
+    if (h != null) partes.push(`Jornada terminada: ${horasTexto(h) || '0 h'}`);
+    else if (j.inicio) partes.push(sig === 'continua' ? 'En pausa' : 'Trabajando desde las ' + j.inicio);
+    else partes.push('Pulsa «Fichar inicio» cuando empieces.');
+    if (j.km) partes.push(`${numero(j.km)} km (${euros(j.importe || 0)})`);
+    $('jh-resumen').textContent = partes.join(' · ');
+  }
+
+  async function fichar(campo, boton) {
+    const pid = $('jh-proyecto').value;
+    if (!pid) return;
+    mostrar($('jh-error'), false);
+    const j = jornadaHoy ? { ...jornadaHoy } : { id: nuevoId(), fecha: iso(new Date()) };
+    j[campo] = ahoraHHMM();
+    const textoAntes = boton.querySelector('span').textContent;
+    boton.disabled = true;
+    ponerTextoBoton(boton, 'Guardando…');
+    try {
+      const r = await llamarConReintentos((n, t) => ponerTextoBoton(boton, `Sin conexión, reintentando (${n}/${t})…`),
+        'guardarJornada', pid, j);
+      jornadaHoy = r.detalle.jornadas.find((x) => x.id === r.id) || j;
+      ponerProyectos(r.lista);
+      anunciador.textContent = `${PASOS.find((p) => p[0] === campo)[1].replace('Fichar ', '')} fichado a las ${j[campo]}.`;
+    } catch (e) {
+      mostrarError($('jh-error'), e);
+      ponerTextoBoton(boton, textoAntes);
+    } finally {
+      boton.disabled = false;
+      pintarJornadaHoy();
+    }
+  }
+  $('jh-fichar').addEventListener('click', (e) => { const sig = siguientePaso(jornadaHoy); if (sig) fichar(sig, e.currentTarget); });
+  $('jh-fin').addEventListener('click', (e) => fichar('fin', e.currentTarget));
+  $('jh-editar').addEventListener('click', () => abrirJornada($('jh-proyecto').value, jornadaHoy, 'hoy'));
+
+  /* Diálogo de jornada (editar horas y km) */
+  const dlgJornada = $('dlg-jornada');
+  let jornadaEditando = null;   // { id, origen: 'hoy' | 'ficha' }
+  dlgJornada.addEventListener('close', () => { dlgJornada.returnValue = ''; });
+
+  function abrirJornada(proyectoId, j, origen) {
+    const f = $('dlg-jornada-form');
+    f.reset();
+    reiniciarValidacion(f);
+    mostrar($('jd-error'), false);
+    jornadaEditando = { id: (j && j.id) || nuevoId(), origen, existe: !!(j && j.id) };
+    rellenarSelectsJornada();
+    $('jd-proyecto').value = proyectoId || '';
+    $('jd-proyecto').disabled = origen === 'ficha';
+    $('dlg-jornada-t').textContent = j && j.id ? 'Editar jornada' : 'Nueva jornada';
+    $('jd-fecha').value = (j && j.fecha) || iso(new Date());
+    ['inicio', 'pausa', 'continua', 'fin', 'origen', 'destino', 'notas'].forEach((k) => { $('jd-' + k).value = (j && j[k]) || ''; });
+    $('jd-km').value = j && j.km ? numero(j.km) : '';
+    $('jd-precio').value = String((j && j.precioKm) || precioKmDefecto).replace('.', ',');
+    mostrar($('jd-borrar'), !!(j && j.id));
+    recalcularJornada();
+    dlgJornada.showModal();
+  }
+
+  function kmTotales() {
+    const km = aNumero($('jd-km').value);
+    return km == null ? null : km * ($('jd-idavuelta').checked ? 2 : 1);
+  }
+  function recalcularJornada() {
+    const h = calcHoras({ inicio: $('jd-inicio').value, pausa: $('jd-pausa').value, continua: $('jd-continua').value, fin: $('jd-fin').value });
+    $('jd-horas').value = h == null ? '—' : horasTexto(h) || '0 h';
+    const km = kmTotales(), precio = aNumero($('jd-precio').value);
+    $('jd-importe').value = km == null || precio == null ? '—' :
+      `${euros(km * precio)}${$('jd-idavuelta').checked && km ? ` (${numero(km)} km)` : ''}`;
+  }
+  ['jd-inicio', 'jd-pausa', 'jd-continua', 'jd-fin', 'jd-km', 'jd-precio', 'jd-idavuelta']
+    .forEach((id) => $(id).addEventListener('input', recalcularJornada));
+  $('jd-idavuelta').addEventListener('change', recalcularJornada);
+  document.querySelectorAll('[data-ahora]').forEach((b) => b.addEventListener('click', () => {
+    const campo = $(b.dataset.ahora);
+    campo.value = ahoraHHMM();
+    recalcularJornada();
+  }));
+
+  function trasGuardarJornada(r, proyectoId) {
+    ponerProyectos(r.lista);
+    if ($('jh-proyecto').value === proyectoId) {
+      jornadaHoy = r.detalle.jornadas.find((x) => x.fecha === iso(new Date())) || null;
+      pintarJornadaHoy();
+    }
+    if (dlgProyecto.open && fichaId === proyectoId) pintarJornadasFicha(r.detalle);
+  }
+
+  $('dlg-jornada-form').addEventListener('submit', async (ev) => {
+    if (!ev.submitter || ev.submitter.value !== 'guardar') return;
+    ev.preventDefault();
+    const pid = $('jd-proyecto').value;
+    const boton = $('jd-guardar');
+    boton.disabled = true;
+    ponerTextoBoton(boton, 'Guardando…');
+    mostrar($('jd-error'), false);
+    try {
+      const km = kmTotales();
+      const r = await llamarConReintentos(null, 'guardarJornada', pid, {
+        id: jornadaEditando.id,
+        fecha: $('jd-fecha').value,
+        inicio: $('jd-inicio').value, pausa: $('jd-pausa').value,
+        continua: $('jd-continua').value, fin: $('jd-fin').value,
+        origen: $('jd-origen').value, destino: $('jd-destino').value,
+        km: km ? String(km).replace('.', ',') : '',
+        precioKm: $('jd-precio').value,
+        notas: $('jd-notas').value,
+      });
+      trasGuardarJornada(r, pid);
+      dlgJornada.close('guardado');
+      anunciador.textContent = 'Jornada guardada.';
+    } catch (e) {
+      mostrarError($('jd-error'), e);
+    } finally {
+      boton.disabled = false;
+      ponerTextoBoton(boton, 'Guardar');
+    }
+  });
+
+  $('jd-borrar').addEventListener('click', async () => {
+    const si = await confirmar({
+      titulo: '¿Borrar esta jornada?',
+      texto: 'Se quitarán su horario y sus km del proyecto y del informe.',
+      boton: 'Sí, borrar jornada',
+    });
+    if (!si) return;
+    const pid = $('jd-proyecto').value;
+    try {
+      const r = await llamar('borrarJornada', pid, jornadaEditando.id);
+      trasGuardarJornada(r, pid);
+      dlgJornada.close('borrado');
+      anunciador.textContent = 'Jornada borrada.';
+    } catch (e) {
+      mostrarError($('jd-error'), e);
+    }
+  });
+
+  /* Jornadas en la ficha del proyecto */
+  let jornadasFicha = [];
+  function pintarJornadasFicha(d) {
+    jornadasFicha = d.jornadas;
+    const ul = $('ficha-jornadas');
+    ul.innerHTML = '';
+    d.jornadas.forEach((j) => {
+      const li = document.createElement('li');
+      const nombre = document.createElement('div');
+      nombre.className = 'nombre';
+      const t = document.createElement('span');
+      t.textContent = new Date(j.fecha + 'T12:00').toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short' });
+      const meta = document.createElement('div');
+      meta.className = 'meta';
+      const horario = j.inicio ? `${j.inicio}–${j.fin || '…'}` + (j.horas ? ` (${horasTexto(j.horas)})` : '') : '';
+      meta.textContent = [horario, j.km ? `${numero(j.km)} km` : '', [j.origen, j.destino].filter(Boolean).join(' → ')]
+        .filter(Boolean).join(' · ');
+      nombre.append(t, meta);
+      const derecha = document.createElement('div');
+      derecha.className = 'derecha';
+      const imp = document.createElement('span');
+      imp.className = 'importe';
+      imp.textContent = j.importe ? euros(j.importe) : '';
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'boton-icono';
+      b.innerHTML = '<svg class="icono" aria-hidden="true"><use href="#i-lapiz"/></svg>';
+      b.title = 'Editar jornada';
+      b.setAttribute('aria-label', `Editar la jornada del ${t.textContent}`);
+      b.addEventListener('click', () => abrirJornada(fichaId, j, 'ficha'));
+      derecha.append(imp, b);
+      li.append(nombre, derecha);
+      ul.appendChild(li);
+    });
+    mostrar($('ficha-sin-jornadas'), d.jornadas.length === 0);
+  }
+  $('ficha-nueva-jornada').addEventListener('click', () => abrirJornada(fichaId, null, 'ficha'));
 
   /* ---------------- Totales ---------------- */
   function ponerPeriodo(tipo) {
@@ -1888,6 +2289,7 @@
     carpetaElegida = cfg.carpeta;
     ponerRuta(cfg.carpeta.ruta, false);
     $('a-categorias').value = cfg.categorias.join('\n');
+    $('a-precio-km').value = String(cfg.precioKm != null ? cfg.precioKm : 0.26).replace('.', ',');
     const f = cfg.firmante || {};
     $('a-nombre').value = f.nombre || '';
     $('a-dni').value = f.dni || '';
@@ -1980,6 +2382,7 @@
       const cfg = await llamar('guardarConfiguracion', {
         carpetaId: carpetaElegida.id,
         categorias: $('a-categorias').value.split('\n'),
+        precioKm: $('a-precio-km').value.trim(),
         firmante: datosFirmante(),
       });
       ponerAjustes(cfg);

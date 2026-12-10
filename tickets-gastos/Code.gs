@@ -114,6 +114,7 @@ function obtenerResumen() {
     ultimoProyecto: props_().getProperty('ULTIMO_PROYECTO') || '',
     categoriaPorComercio: leerRecordados_(),
     firmante: firmanteParaPantalla_(false),
+    precioKm: precioKm_(),
     destinatario: props_().getProperty('ULTIMO_DESTINATARIO') || '',
   };
 }
@@ -409,6 +410,11 @@ function listarProyectos() {
       enviado: p.enviado || null,
       enviadoA: p.enviadoA || null,
       borrado: p.borrado || null,
+      km: p.km || 0,
+      importeKm: p.importeKm || 0,
+      horas: p.horas || 0,
+      jornadas: p.jornadas || 0,
+      cobrar: redondear_((p.total || 0) + (p.importeKm || 0)),
     };
   });
   return {
@@ -486,6 +492,9 @@ function cerrarProyecto(id, opciones) {
 
     const ss = SpreadsheetApp.openById(p.id);
     const datos = leerTicketsProyecto_(ss);
+    datos.jornadas = leerJornadas_(ss);
+    datos.cobrar = redondear_(datos.total + datos.jornadas.importe);
+    ampliarPeriodo_(datos);
     const ahora = new Date();
 
     const firmante = firmar ? leerFirmante_() : { nombre: '', dni: '', blob: null };
@@ -501,6 +510,10 @@ function cerrarProyecto(id, opciones) {
     p.cerrado = ahora.toISOString();
     p.tickets = datos.tickets.length;
     p.total = datos.total;
+    p.km = datos.jornadas.km;
+    p.importeKm = datos.jornadas.importe;
+    p.horas = datos.jornadas.horas;
+    p.jornadas = datos.jornadas.lista.length;
     p.desde = datos.desde;
     p.hasta = datos.hasta;
     p.informeId = pdf.getId();
@@ -510,7 +523,7 @@ function cerrarProyecto(id, opciones) {
 
     return {
       nombre: p.nombre,
-      total: p.total,
+      total: datos.cobrar,
       tickets: p.tickets,
       informeUrl: p.informeUrl,
       hojaUrl: ss.getUrl(),
@@ -535,6 +548,221 @@ function reabrirProyecto(id) {
     p.estado = 'abierto';
     guardarProyecto_(p);
     return listarProyectos();
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/* ---------------- Jornadas: horario y kilometraje ---------------- */
+
+const PESTANA_JORNADAS = 'Jornadas';
+const J_CAB = ['Fecha', 'Inicio', 'Pausa', 'Continúa', 'Fin', 'Horas', 'Origen', 'Destino', 'Km', '€/km', 'Importe km', 'Notas', 'ID'];
+const JC = { FECHA: 1, INICIO: 2, PAUSA: 3, CONTINUA: 4, FIN: 5, HORAS: 6, ORIGEN: 7, DESTINO: 8, KM: 9, PRECIO: 10, IMPORTE: 11, NOTAS: 12, ID: 13 };
+
+function precioKm_() {
+  const v = Number(props_().getProperty('PRECIO_KM'));
+  return isNaN(v) || !props_().getProperty('PRECIO_KM') ? 0.26 : v;
+}
+
+function hojaJornadas_(ss, crear) {
+  let h = ss.getSheetByName(PESTANA_JORNADAS);
+  if (!h && crear) {
+    h = ss.insertSheet(PESTANA_JORNADAS);
+    h.getRange(1, 1, 1, J_CAB.length).setValues([J_CAB]).setFontWeight('bold').setBackground('#e6f4ea');
+    h.setFrozenRows(1);
+    h.getRange('A2:A').setNumberFormat('dd/mm/yyyy');
+    h.getRange('B2:E').setNumberFormat('@');
+    h.getRange('F2:F').setNumberFormat('0.00');
+    h.getRange('G2:H').setNumberFormat('@');
+    h.getRange('I2:I').setNumberFormat('0.0');
+    h.getRange('J2:J').setNumberFormat('0.00 [$€-C0A]');
+    h.getRange('K2:K').setNumberFormat(FORMATO_EUROS);
+    h.getRange('L2:M').setNumberFormat('@');
+    h.setTabColor('#188038');
+    h.hideColumns(JC.ID);
+  }
+  return h;
+}
+
+function minutos_(hhmm) {
+  const m = String(hhmm || '').match(/^(\d{1,2}):(\d{2})$/);
+  return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+}
+
+/** Horas trabajadas (decimal) = fin - inicio - pausa. Null si falta inicio o fin. */
+function calcularHoras_(j) {
+  const ini = minutos_(j.inicio), fin = minutos_(j.fin);
+  if (ini == null || fin == null) return null;
+  let total = fin - ini;
+  if (total < 0) total += 1440;
+  const pa = minutos_(j.pausa), co = minutos_(j.continua);
+  if (pa != null && co != null) {
+    let pausa = co - pa;
+    if (pausa < 0) pausa += 1440;
+    total -= pausa;
+  }
+  return Math.max(0, Math.round(total / 60 * 100) / 100);
+}
+
+function horasTexto_(h) {
+  if (!h) return '';
+  const min = Math.round(h * 60);
+  return Math.floor(min / 60) + ' h' + (min % 60 ? ' ' + pad2_(min % 60) + ' min' : '');
+}
+function numeroTexto_(n) { return String(Math.round((n || 0) * 10) / 10).replace('.', ','); }
+function horarioTexto_(j) {
+  if (!j.inicio && !j.fin) return '';
+  let t = (j.inicio || '?') + '–' + (j.fin || '?');
+  if (j.pausa && j.continua) t += ' (pausa ' + j.pausa + '–' + j.continua + ')';
+  return t;
+}
+function trayectoTexto_(j) {
+  return [j.origen, j.destino].filter(Boolean).join(' → ');
+}
+
+/** Lee la pestaña Jornadas: lista y totales. */
+function leerJornadas_(ss) {
+  const h = hojaJornadas_(ss, false);
+  const res = { lista: [], km: 0, importe: 0, horas: 0 };
+  if (!h || h.getLastRow() < 2) return res;
+  const tz = Session.getScriptTimeZone();
+  const texto = function (v) { return v instanceof Date ? Utilities.formatDate(v, tz, 'HH:mm') : String(v || ''); };
+  h.getRange(2, 1, h.getLastRow() - 1, J_CAB.length).getValues().forEach(function (v) {
+    if (!v[JC.ID - 1]) return;
+    const j = {
+      id: String(v[JC.ID - 1]),
+      fecha: v[JC.FECHA - 1] instanceof Date ? v[JC.FECHA - 1] : null,
+      inicio: texto(v[JC.INICIO - 1]), pausa: texto(v[JC.PAUSA - 1]),
+      continua: texto(v[JC.CONTINUA - 1]), fin: texto(v[JC.FIN - 1]),
+      horas: Number(v[JC.HORAS - 1]) || 0,
+      origen: String(v[JC.ORIGEN - 1] || ''), destino: String(v[JC.DESTINO - 1] || ''),
+      km: Number(v[JC.KM - 1]) || 0, precioKm: Number(v[JC.PRECIO - 1]) || 0,
+      importe: Number(v[JC.IMPORTE - 1]) || 0,
+      notas: String(v[JC.NOTAS - 1] || ''),
+    };
+    res.lista.push(j);
+    res.km += j.km;
+    res.importe += j.importe;
+    res.horas += j.horas;
+  });
+  res.lista.sort(function (a, b) { return (a.fecha ? a.fecha.getTime() : 0) - (b.fecha ? b.fecha.getTime() : 0); });
+  res.km = Math.round(res.km * 10) / 10;
+  res.importe = redondear_(res.importe);
+  res.horas = Math.round(res.horas * 100) / 100;
+  return res;
+}
+
+/** Amplía el periodo del informe con las fechas de las jornadas. */
+function ampliarPeriodo_(d) {
+  const fechas = d.tickets.filter(function (t) { return t.fecha; }).map(function (t) { return t.fecha; })
+    .concat(d.jornadas.lista.filter(function (j) { return j.fecha; }).map(function (j) { return j.fecha; }))
+    .sort(function (a, b) { return a - b; });
+  if (fechas.length) {
+    d.desde = d.fmt(fechas[0]);
+    d.hasta = d.fmt(fechas[fechas.length - 1]);
+  }
+}
+
+function actualizarTotalesJornadas_(p, ss) {
+  const J = leerJornadas_(ss);
+  p.km = J.km;
+  p.importeKm = J.importe;
+  p.horas = J.horas;
+  p.jornadas = J.lista.length;
+  guardarProyecto_(p);
+  return J;
+}
+
+/** Jornadas de un proyecto, para la app. */
+function listarJornadas(proyectoId) {
+  const p = obtenerProyecto_(proyectoId);
+  const J = leerJornadas_(SpreadsheetApp.openById(p.id));
+  const tz = Session.getScriptTimeZone();
+  return {
+    proyecto: { id: p.id, nombre: p.nombre, estado: p.estado },
+    precioKm: precioKm_(),
+    km: J.km, importe: J.importe, horas: J.horas,
+    jornadas: J.lista.map(function (j) {
+      return {
+        id: j.id,
+        fecha: j.fecha ? Utilities.formatDate(j.fecha, tz, 'yyyy-MM-dd') : '',
+        inicio: j.inicio, pausa: j.pausa, continua: j.continua, fin: j.fin,
+        horas: j.horas, origen: j.origen, destino: j.destino,
+        km: j.km, precioKm: j.precioKm, importe: j.importe, notas: j.notas,
+      };
+    }).reverse(),
+  };
+}
+
+/**
+ * Crea o actualiza una jornada (si trae id). Se puede guardar a medias:
+ * por ejemplo solo con la hora de inicio, e ir completándola durante el día.
+ */
+function guardarJornada(proyectoId, j) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(60000);
+  try {
+    const p = obtenerProyecto_(proyectoId);
+    if (p.estado !== 'abierto') throw new Error('El proyecto tiene que estar abierto para añadir jornadas.');
+
+    const m = String(j.fecha || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) throw new Error('Indica la fecha de la jornada.');
+    const horas = {};
+    ['inicio', 'pausa', 'continua', 'fin'].forEach(function (k) {
+      const v = String(j[k] || '').trim().slice(0, 5);
+      if (v && !/^([01]\d|2[0-3]):[0-5]\d$/.test(v)) throw new Error('La hora de «' + k + '» no es válida.');
+      horas[k] = v;
+    });
+    if (horas.continua && !horas.pausa) throw new Error('Si pones «Continúa», pon también la hora de la pausa.');
+    const km = String(j.km || '').trim() ? aNumero_(String(j.km)) : 0;
+    if (km == null || km < 0 || km > 5000) throw new Error('Los km no son válidos.');
+    const precio = String(j.precioKm || '').trim() ? aNumero_(String(j.precioKm)) : precioKm_();
+    if (precio == null || precio < 0 || precio > 5) throw new Error('El precio por km no es válido.');
+    if (!horas.inicio && !km) throw new Error('Pon al menos la hora de inicio o los km.');
+
+    const datosHoras = calcularHoras_(horas);
+    const fila = [
+      new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])),
+      horas.inicio, horas.pausa, horas.continua, horas.fin,
+      datosHoras == null ? '' : datosHoras,
+      String(j.origen || '').trim().slice(0, 120), String(j.destino || '').trim().slice(0, 120),
+      km || '', km ? precio : '', km ? redondear_(km * precio) : '',
+      String(j.notas || '').trim().slice(0, 300),
+      String(j.id || '').replace(/[^\w-]/g, '').slice(0, 64) || Utilities.getUuid(),
+    ];
+
+    const ss = SpreadsheetApp.openById(p.id);
+    const h = hojaJornadas_(ss, true);
+    let destino = -1;
+    if (j.id && h.getLastRow() > 1) {
+      const ids = h.getRange(2, JC.ID, h.getLastRow() - 1, 1).getValues();
+      for (let i = 0; i < ids.length; i++) if (String(ids[i][0]) === String(j.id)) { destino = i + 2; break; }
+    }
+    // Si no existe, se crea con ese id (así reintentar tras un corte no duplica).
+    if (destino < 0) destino = h.getLastRow() + 1;
+    h.getRange(destino, 1, 1, J_CAB.length).setValues([fila]);
+    SpreadsheetApp.flush();
+    actualizarTotalesJornadas_(p, ss);
+    return { id: fila[JC.ID - 1], detalle: listarJornadas(proyectoId), lista: listarProyectos() };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function borrarJornada(proyectoId, id) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(60000);
+  try {
+    const p = obtenerProyecto_(proyectoId);
+    if (p.estado !== 'abierto') throw new Error('El proyecto tiene que estar abierto para borrar jornadas.');
+    const ss = SpreadsheetApp.openById(p.id);
+    const h = hojaJornadas_(ss, false);
+    if (h && h.getLastRow() > 1) {
+      const ids = h.getRange(2, JC.ID, h.getLastRow() - 1, 1).getValues();
+      for (let i = 0; i < ids.length; i++) if (String(ids[i][0]) === String(id)) { h.deleteRow(i + 2); break; }
+    }
+    actualizarTotalesJornadas_(p, ss);
+    return { detalle: listarJornadas(proyectoId), lista: listarProyectos() };
   } finally {
     lock.releaseLock();
   }
@@ -860,17 +1088,22 @@ function crearPestanaInforme_(ss, p, d, ahora, firmante) {
 
   h.getRange('A1').setValue('Informe de gastos').setFontSize(16).setFontWeight('bold');
   h.getRange('A2').setValue(p.nombre).setFontSize(13).setFontWeight('bold').setFontColor('#3949ab');
-  h.getRange('A4:B7').setValues([
+  const J = d.jornadas || { lista: [], km: 0, importe: 0, horas: 0 };
+  h.getRange('A4:B10').setValues([
     ['Periodo', d.desde ? d.desde + ' – ' + d.hasta : '—'],
     ['Fecha de cierre', d.fmt(ahora)],
     ['Nº de tickets', d.tickets.length],
-    ['TOTAL', d.total],
+    ['Total tickets', d.total],
+    ['Kilometraje (' + numeroTexto_(J.km) + ' km)', J.importe],
+    ['Horas trabajadas', horasTexto_(J.horas)],
+    ['TOTAL A COBRAR', d.cobrar != null ? d.cobrar : d.total],
   ]);
-  h.getRange('A4:A7').setFontWeight('bold');
-  h.getRange('B7').setNumberFormat(FORMATO_EUROS).setFontWeight('bold').setFontSize(13);
-  h.getRange('A7:B7').setBackground('#e8eaf6');
+  h.getRange('A4:A10').setFontWeight('bold');
+  h.getRange('B7:B8').setNumberFormat(FORMATO_EUROS);
+  h.getRange('B10').setNumberFormat(FORMATO_EUROS).setFontWeight('bold').setFontSize(13);
+  h.getRange('A10:B10').setBackground('#e8eaf6');
 
-  let fila = 9;
+  let fila = 12;
   h.getRange(fila, 1, 1, 2).setValues([['Categoría', 'Total']]).setFontWeight('bold').setBackground('#e8f0fe');
   fila++;
   if (d.porCategoria.length) {
@@ -904,6 +1137,24 @@ function crearPestanaInforme_(ss, p, d, ahora, firmante) {
   }
   h.getRange(fila, 4, 1, 2).setValues([['TOTAL', d.total]]).setFontWeight('bold').setBackground('#e8eaf6');
   h.getRange(fila, 5).setNumberFormat(FORMATO_EUROS);
+
+  if (J.lista.length) {
+    fila += 2;
+    h.getRange(fila, 1).setValue('Jornadas y kilometraje').setFontWeight('bold').setFontSize(12);
+    fila++;
+    const cab = ['Fecha', 'Horario', 'Horas', 'Trayecto', 'Km', 'Importe km'];
+    h.getRange(fila, 1, 1, cab.length).setValues([cab]).setFontWeight('bold').setBackground('#e8f0fe');
+    fila++;
+    h.getRange(fila, 1, J.lista.length, cab.length).setValues(J.lista.map(function (j) {
+      return [j.fecha || '', horarioTexto_(j), horasTexto_(j.horas), trayectoTexto_(j), j.km || '', j.importe || ''];
+    }));
+    h.getRange(fila, 1, J.lista.length, 1).setNumberFormat('dd/mm/yyyy');
+    h.getRange(fila, 6, J.lista.length, 1).setNumberFormat(FORMATO_EUROS);
+    fila += J.lista.length;
+    h.getRange(fila, 2, 1, 5).setValues([['TOTAL', horasTexto_(J.horas), '', J.km, J.importe]])
+      .setFontWeight('bold').setBackground('#e8eaf6');
+    h.getRange(fila, 6).setNumberFormat(FORMATO_EUROS);
+  }
 
   // Presentado por (nombre, DNI y firma)
   fila += 2;
@@ -952,7 +1203,16 @@ function crearInformePdf_(p, d, ahora, firmante) {
       'Número de tickets: ' + d.tickets.length,
     ].forEach(function (linea) { cuerpo.appendParagraph(linea); });
 
-    const total = cuerpo.appendParagraph('Total a cobrar: ' + euros(d.total));
+    const J = d.jornadas || { lista: [], km: 0, importe: 0, horas: 0 };
+    if (J.lista.length) {
+      [
+        'Total tickets: ' + euros(d.total),
+        'Kilometraje: ' + numeroTexto_(J.km) + ' km · ' + euros(J.importe),
+        'Horas trabajadas: ' + horasTexto_(J.horas) + ' en ' + J.lista.length + (J.lista.length === 1 ? ' jornada' : ' jornadas'),
+      ].forEach(function (linea) { cuerpo.appendParagraph(linea); });
+    }
+
+    const total = cuerpo.appendParagraph('Total a cobrar: ' + euros(d.cobrar != null ? d.cobrar : d.total));
     total.setSpacingBefore(10);
     total.setSpacingAfter(14);
     total.editAsText().setBold(true).setFontSize(16);
@@ -976,6 +1236,24 @@ function crearInformePdf_(p, d, ahora, firmante) {
       nota.editAsText().setFontSize(9).setForegroundColor('#5f6368');
     } else {
       cuerpo.appendParagraph('Este proyecto no tiene tickets.');
+    }
+
+    if (J.lista.length) {
+      cuerpo.appendParagraph('Jornadas y kilometraje').setHeading(DocumentApp.ParagraphHeading.HEADING3);
+      const filasJ = [['Fecha', 'Horario', 'Horas', 'Trayecto', 'Km', 'Importe']].concat(J.lista.map(function (j) {
+        return [j.fecha ? d.fmt(j.fecha) : '', horarioTexto_(j) || '—', horasTexto_(j.horas) || '—',
+          trayectoTexto_(j) || '—', j.km ? numeroTexto_(j.km) : '—', j.importe ? euros(j.importe) : '—'];
+      }));
+      filasJ.push(['', 'TOTAL', horasTexto_(J.horas), '', numeroTexto_(J.km), euros(J.importe)]);
+      const tablaJ = cuerpo.appendTable(filasJ);
+      estilarTabla_(tablaJ, [62, 118, 52, 130, 40, 62], [2, 4, 5]);
+      tablaJ.getRow(filasJ.length - 1).editAsText().setBold(true);
+      const precios = J.lista.map(function (j) { return j.precioKm; }).filter(function (x) { return x; });
+      if (precios.length) {
+        const nota = cuerpo.appendParagraph('Kilometraje calculado a ' + euros(precios[0]) + '/km' +
+          (precios.some(function (x) { return x !== precios[0]; }) ? ' (ver precio de cada jornada en la hoja)' : '') + '.');
+        nota.editAsText().setFontSize(9).setForegroundColor('#5f6368');
+      }
     }
 
     // Presentado por: nombre, DNI, fecha y firma
@@ -1239,6 +1517,7 @@ function obtenerConfiguracion() {
     nombreHoja: libro.getName(),
     hojaUrl: libro.getUrl(),
     categorias: obtenerCategorias_(),
+    precioKm: precioKm_(),
     firmante: firmanteParaPantalla_(true),
   };
 }
@@ -1314,6 +1593,11 @@ function guardarConfiguracion(cfg) {
   try {
     p.setProperty('CARPETA_ID', carpeta.getId());
     p.setProperty('CATEGORIAS', JSON.stringify(categorias));
+    if (cfg.precioKm != null && String(cfg.precioKm).trim() !== '') {
+      const precio = aNumero_(String(cfg.precioKm));
+      if (precio == null || precio < 0 || precio > 5) throw new Error('El precio por km no es válido (ej.: 0,26).');
+      p.setProperty('PRECIO_KM', String(precio));
+    }
 
     // El registro general acompaña siempre a la carpeta principal.
     const hoja = obtenerHoja_();
@@ -1798,5 +2082,5 @@ function normalizar_(s) {
 
 // Permite probar el parser con Node (no afecta a Apps Script).
 if (typeof module !== 'undefined') {
-  module.exports = { parsearTextoTicket_, aNumero_, formatearNombre_, normalizar_, obtenerTotales, dniValido_ };
+  module.exports = { parsearTextoTicket_, aNumero_, formatearNombre_, normalizar_, obtenerTotales, dniValido_, calcularHoras_, horasTexto_, horarioTexto_ };
 }
